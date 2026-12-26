@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>29MB動画分割 × AIストーリー補完 × 漫画ボイススタジオ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        .comic-panel {
+            background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.14), rgba(15, 23, 42, 0.95));
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
+    <!-- 固定トップバー -->
+    <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-3 sm:px-6 py-2.5">
+        <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shrink-0 font-bold text-white text-sm">
+                    29M
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">
+                        29MB動画分割 × AIストーリー補完 × 漫画ボイススタジオ
+                    </h1>
+                    <div class="flex items-center gap-2 text-[11px] text-slate-400 min-w-0">
+                        <span id="audio-status-dot" class="inline-block w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span id="audio-status-text" class="truncate max-w-[220px] sm:max-w-[440px]">音声エンジン待機中</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <button type="button" onclick="runAudioTest()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+                    音声テスト
+                </button>
+                <button type="button" onclick="playAllScenes()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+                    通し再生
+                </button>
+                <button type="button" onclick="stopPlayback()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+                    停止
+                </button>
+                <button type="button" onclick="toggleSettingsModal(true)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+                    API / 音声設定
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メイン3カラム -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start overflow-x-hidden">
+        <!-- 左：29MB分割 -->
+        <section class="lg:col-span-3 min-w-0 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-white">1. 29MB動画分割</h2>
+                <label class="inline-flex items-center gap-1.5 text-xs text-amber-300 cursor-pointer">
+                    <input id="eikan-mode-toggle" type="checkbox" checked class="rounded border-slate-600 bg-slate-800">
+                    栄冠2026
+                </label>
+            </div>
+
+            <label class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-4 text-center cursor-pointer transition block">
+                <input id="video-input" type="file" accept="video/*" class="hidden">
+                <div class="text-xs font-semibold text-indigo-300">動画を選択して29MBごとに分割</div>
+                <div class="text-[11px] text-slate-400 mt-1">ブラウザ内で先頭から順にチャンク化</div>
+            </label>
+
+            <div id="video-info-box" class="hidden rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs space-y-1">
+                <div id="video-file-name" class="font-semibold text-slate-200 truncate"></div>
+                <div class="text-slate-400">合計: <span id="video-total-size">0 MB</span> / <span id="chunk-summary-text"></span></div>
+            </div>
+
+            <div id="chunk-list" class="space-y-2 max-h-[340px] overflow-y-auto pr-1"></div>
+
+            <button type="button" onclick="loadSampleWorkflow()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+                栄冠2026サンプルを読み込む
+            </button>
+        </section>
+
+        <!-- 中央：ストーリー補完＆NotebookLM出力 -->
+        <section class="lg:col-span-5 min-w-0 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-white">2. ストーリー補完＆漫画台本</h2>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="complementStory()" class="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition">
+                        AIストーリー補完
+                    </button>
+                    <button type="button" onclick="copyNotebookLM()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+                        NotebookLMコピー
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="school-name-input" type="text" value="パワプロ高校" placeholder="高校名" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100">
+                <input id="tourney-input" type="text" value="夏の甲子園・準決勝" placeholder="大会・時期" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100">
+            </div>
+
+            <div id="story-timeline" class="space-y-2.5 max-h-[520px] overflow-y-auto pr-1"></div>
+
+            <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-3">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[11px] font-semibold text-slate-400">NotebookLM ソース用Markdown</span>
+                    <button type="button" onclick="downloadMarkdown()" class="text-[11px] text-indigo-400 hover:underline">.md 保存</button>
+                </div>
+                <textarea id="notebooklm-output" rows="5" class="w-full bg-transparent text-xs text-slate-300 focus:outline-none resize-y"></textarea>
+            </div>
+        </section>
+
+        <!-- 右：最大30人の声質記憶＆漫画ボイス再生 -->
+        <section class="lg:col-span-4 min-w-0 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-white">3. 声質記憶（最大30人）</h2>
+                <button type="button" onclick="addCharacter()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+                    + キャラ追加
+                </button>
+            </div>
+
+            <div id="manga-stage" class="comic-panel rounded-2xl border border-indigo-500/30 p-4 min-h-[160px] flex flex-col justify-between gap-2">
+                <div class="flex items-center justify-between text-[11px] text-indigo-300">
+                    <span id="stage-scene-label">コマ 1</span>
+                    <span id="stage-speaker-label" class="font-bold">監督（あなた）</span>
+                </div>
+                <p id="stage-dialogue-text" class="text-sm sm:text-base font-semibold text-white leading-relaxed">
+                    サンプルを読み込むか、セリフをクリックして再生してください。
+                </p>
+                <div id="stage-narration-text" class="text-xs text-slate-300 italic"></div>
+            </div>
+
+            <div id="character-list" class="space-y-2 max-h-[460px] overflow-y-auto pr-1"></div>
+        </section>
+    </main>
+
+    <!-- 設定モーダル -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">API / 音声設定</h3>
+                <button type="button" onclick="toggleSettingsModal(false)" class="text-slate-400 hover:text-white text-sm">✕</button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-slate-300 mb-1">Gemini API キー（任意・未入力時はブラウザ音声へ切替）</label>
+                    <input id="gemini-api-key" type="password" placeholder="AIza..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100">
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">ローカルTTS URL（任意・VOICEVOX等）</label>
+                    <input id="local-tts-url" type="text" placeholder="http://127.0.0.1:50021" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="toggleSettingsModal(false)" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300">閉じる</button>
+                <button type="button" onclick="saveSettings()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-xs text-white shadow-xl"></div>
+
+    <script>
+        const CHUNK_SIZE_BYTES = 29 * 1024 * 1024;
+        const MAX_CHARACTERS = 30;
+        const STORAGE_KEY = 'eikan_manga_studio_v1';
+
+        const CHAR_COLORS = [
+            '#6366f1', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444', '#84cc16',
+            '#14b8a6', '#f97316', '#3b82f6', '#d946ef', '#22c55e', '#eab308', '#0ea5e9', '#a855f7',
+            '#f43f5e', '#65a30d', '#0d9488', '#ea580c', '#2563eb', '#c026d3', '#16a34a', '#ca8a04',
+            '#0284c7', '#9333ea', '#e11d48', '#4d7c0f', '#0f766e', '#c2410c'
+        ];
+
+        const VOICE_PRESETS = {
+            eikan_director: { label: '監督（落ち着き・威厳）', geminiVoice: 'Charon', pitch: 0.92, rate: 1.0, tonePrefix: '落ち着いた監督の口調で' },
+            eikan_manager: { label: 'マネージャー（明るく丁寧）', geminiVoice: 'Aoede', pitch: 1.08, rate: 1.04, tonePrefix: '明るく気配りのある声で' },
+            eikan_ace: { label: 'エース・主将（力強い）', geminiVoice: 'Fenrir', pitch: 0.98, rate: 1.02, tonePrefix: '頼もしく力強い声で' },
+            male_calm: { label: '冷静な先輩・女房役', geminiVoice: 'Orus', pitch: 0.95, rate: 0.98, tonePrefix: '冷静で分析的な声で' },
+            male_energetic: { label: '熱血スラッガー', geminiVoice: 'Puck', pitch: 1.04, rate: 1.06, tonePrefix: '元気いっぱいに' },
+            eikan_rookie: { label: '1年生ルーキー', geminiVoice: 'Leda', pitch: 1.1, rate: 1.08, tonePrefix: '少し緊張しつつ前向きに' },
+            narrator: { label: 'ベンチ裏ナレーター', geminiVoice: 'Sulafat', pitch: 1.0, rate: 0.98, tonePrefix: '情景を伝えるナレーションで' }
+        };
+
+        const state = {
+            chunks: [],
+            characters: [],
+            scenes: [],
+            settings: { geminiApiKey: '', localTtsUrl: '' },
+            isPlaying: false,
+            playTimer: null,
+            audioCtx: null
+        };
+
+        function safeStorageGet(key) {
+            try { return localStorage.getItem(key); } catch (_) { return null; }
+        }
+        function safeStorageSet(key, val) {
+            try { localStorage.setItem(key, val); } catch (_) {}
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            box.textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(() => box.classList.add('hidden'), 2600);
+        }
+
+        function setAudioStatus(msg, colorClass = 'bg-emerald-400') {
+            const dot = document.getElementById('audio-status-dot');
+            const text = document.getElementById('audio-status-text');
+            dot.className = `inline-block w-2 h-2 rounded-full shrink-0 ${colorClass}`;
+            text.textContent = msg;
+            text.title = msg;
+        }
+
+        async function unlockAudio() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return null;
+            if (!state.audioCtx) state.audioCtx = new AudioContextClass();
+            if (state.audioCtx.state === 'suspended') {
+                try { await state.audioCtx.resume(); } catch (_) {}
+            }
+            return state.audioCtx;
+        }
+
+        async function runAudioTest() {
+            await unlockAudio();
+            const ctx = state.audioCtx;
+            if (ctx) {
+                try {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.frequency.value = 660;
+                    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.19);
+                } catch (_) {}
+            }
+            const firstChar = state.characters[0];
+            await speakText('栄冠ナインのベンチ裏ボイス、テストOKです。', firstChar);
+        }
+
+        async function speakText(text, charObj) {
+            stopPlayback(false);
+            const preset = VOICE_PRESETS[charObj?.preset] || VOICE_PRESETS.eikan_director;
+            const apiKey = state.settings.geminiApiKey?.trim();
+
+            if (apiKey) {
+                try {
+                    setAudioStatus(`Gemini TTS生成中 (${preset.geminiVoice})`, 'bg-indigo-400');
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: `${preset.tonePrefix}: ${text}` }] }],
+                            generationConfig: {
+                                responseModalities: ['AUDIO'],
+                                speechConfig: {
+                                    voiceConfig: { prebuiltVoiceConfig: { voiceName: preset.geminiVoice } }
+                                }
+                            }
+                        })
+                    });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    const part = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                    if (part?.data) {
+                        const ctx = await unlockAudio();
+                        const binary = atob(part.data);
+                        const bytes = new Uint8Array(binary.length);
+                        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                        const pcm16 = new Int16Array(bytes.buffer);
+                        const rate = Number((part.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
+                        const buffer = ctx.createBuffer(1, pcm16.length, rate);
+                        const channel = buffer.getChannelData(0);
+                        for (let i = 0; i < pcm16.length; i++) channel[i] = pcm16[i] / 32768;
+                        const src = ctx.createBufferSource();
+                        src.buffer = buffer;
+                        src.connect(ctx.destination);
+                        setAudioStatus(`AI音声再生中: ${charObj?.name || '話者'}`, 'bg-emerald-400');
+                        await new Promise(resolve => {
+                            src.onended = resolve;
+                            src.start();
+                        });
+                        setAudioStatus('音声エンジン待機中', 'bg-emerald-400');
+                        return;
+                    }
+                } catch (err) {
+                    setAudioStatus(`ブラウザ音声へ切替 (${err.message})`, 'bg-amber-400');
+                }
+            }
+
+            if ('speechSynthesis' in window) {
+                await new Promise(resolve => {
+                    try {
+                        window.speechSynthesis.cancel();
+                        const utter = new SpeechSynthesisUtterance(text);
+                        utter.lang = 'ja-JP';
+                        utter.pitch = preset.pitch;
+                        utter.rate = preset.rate;
+                        const voices = window.speechSynthesis.getVoices();
+                        const jaVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
+                        if (jaVoice) utter.voice = jaVoice;
+                        utter.onend = resolve;
+                        utter.onerror = resolve;
+                        setAudioStatus(`ブラウザ音声再生中: ${charObj?.name || '話者'}`, 'bg-sky-400');
+                        window.speechSynthesis.speak(utter);
+                        setTimeout(resolve, Math.max(1800, text.length * 140));
+                    } catch (_) {
+                        resolve();
+                    }
+                });
+                setAudioStatus('音声エンジン待機中', 'bg-emerald-400');
+            }
+        }
+
+        function stopPlayback(updateStatus = true) {
+            state.isPlaying = false;
+            clearTimeout(state.playTimer);
+            if ('speechSynthesis' in window) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            if (updateStatus) setAudioStatus('停止しました', 'bg-slate-400');
+        }
+
+        async function playAllScenes() {
+            if (!state.scenes.length) {
+                showToast('先にサンプルを読み込むかシーンを追加してください');
+                return;
+            }
+            state.isPlaying = true;
+            for (let i = 0; i < state.scenes.length; i++) {
+                if (!state.isPlaying) break;
+                const sc = state.scenes[i];
+                selectStageScene(sc);
+                const charObj = state.characters.find(c => c.id === sc.speakerId) || state.characters[0];
+                await speakText(sc.dialogue, charObj);
+            }
+            state.isPlaying = false;
+        }
+
+        function selectStageScene(sc) {
+            const charObj = state.characters.find(c => c.id === sc.speakerId) || state.characters[0];
+            document.getElementById('stage-scene-label').textContent = `コマ ${sc.panel}（Part ${sc.part}）`;
+            document.getElementById('stage-speaker-label').textContent = charObj ? charObj.name : '話者';
+            document.getElementById('stage-dialogue-text').textContent = sc.dialogue;
+            document.getElementById('stage-narration-text').textContent = sc.backstage ? `【ベンチ裏補完】${sc.backstage}` : '';
+        }
+
+        function handleVideoUpload(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            state.chunks = [];
+            let index = 1;
+            for (let offset = 0; offset < file.size; offset += CHUNK_SIZE_BYTES) {
+                const slice = file.slice(offset, Math.min(file.size, offset + CHUNK_SIZE_BYTES));
+                state.chunks.push({
+                    index,
+                    name: `${file.name.replace(/\.[^.]+$/, '')}_part${String(index).padStart(2, '0')}.mp4`,
+                    sizeMB: (slice.size / (1024 * 1024)).toFixed(2),
+                    blob: slice
+                });
+                index++;
+            }
+            document.getElementById('video-info-box').classList.remove('hidden');
+            document.getElementById('video-file-name').textContent = file.name;
+            document.getElementById('video-total-size').textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+            document.getElementById('chunk-summary-text').textContent = `${state.chunks.length} パートに分割`;
+            renderChunks();
+            showToast(`${state.chunks.length}個の29MBチャンクを作成しました`);
+        }
+
+        function renderChunks() {
+            const list = document.getElementById('chunk-list');
+            if (!state.chunks.length) {
+                list.innerHTML = '<div class="text-xs text-slate-500">まだチャンクがありません。</div>';
+                return;
+            }
+            list.innerHTML = state.chunks.map(c => `
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-xs">
+                    <div class="min-w-0">
+                        <div class="font-semibold text-slate-200 truncate">Part ${c.index}: ${c.name}</div>
+                        <div class="text-[11px] text-slate-400">${c.sizeMB} MB</div>
+                    </div>
+                    ${c.blob ? `<a download="${c.name}" href="${URL.createObjectURL(c.blob)}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-indigo-300 shrink-0">保存</a>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function renderCharacters() {
+            const list = document.getElementById('character-list');
+            list.innerHTML = state.characters.map((c, idx) => `
+                <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 flex flex-col gap-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="w-3 h-3 rounded-full shrink-0" style="background:${c.color}"></span>
+                            <input type="text" value="${c.name}" onchange="updateCharName('${c.id}', this.value)" class="bg-transparent border-b border-slate-800 focus:border-indigo-500 focus:outline-none text-slate-100 font-semibold w-full min-w-0">
+                        </div>
+                        <button type="button" onclick="testCharVoice('${c.id}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 shrink-0">声テスト</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <select onchange="updateCharPreset('${c.id}', this.value)" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-200">
+                            ${Object.entries(VOICE_PRESETS).map(([k, v]) => `<option value="${k}" ${c.preset === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+                        </select>
+                        <span class="text-[10px] text-slate-500 shrink-0">#${idx + 1}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addCharacter() {
+            if (state.characters.length >= MAX_CHARACTERS) {
+                showToast(`登場人物は最大${MAX_CHARACTERS}人までです`);
+                return;
+            }
+            const idx = state.characters.length;
+            state.characters.push({
+                id: `char_${Date.now()}_${idx}`,
+                name: `部員${idx + 1}`,
+                preset: 'eikan_rookie',
+                color: CHAR_COLORS[idx % CHAR_COLORS.length]
+            });
+            persistState();
+            renderCharacters();
+            renderScenes();
+        }
+
+        function updateCharName(id, name) {
+            const c = state.characters.find(x => x.id === id);
+            if (c) { c.name = name.trim() || '名前未設定'; persistState(); renderScenes(); syncMarkdown(); }
+        }
+
+        function updateCharPreset(id, preset) {
+            const c = state.characters.find(x => x.id === id);
+            if (c && VOICE_PRESETS[preset]) { c.preset = preset; persistState(); }
+        }
+
+        async function testCharVoice(id) {
+            const c = state.characters.find(x => x.id === id);
+            if (!c) return;
+            await speakText(`${c.name}です。栄冠ナイン、全力でいきます！`, c);
+        }
+
+        function renderScenes() {
+            const box = document.getElementById('story-timeline');
+            box.innerHTML = state.scenes.map((sc, i) => `
+                <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-indigo-300">コマ ${i + 1}</span>
+                        <select onchange="updateSceneSpeaker('${sc.id}', this.value)" class="rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[11px] text-slate-200">
+                            ${state.characters.map(c => `<option value="${c.id}" ${c.id === sc.speakerId ? 'selected' : ''}>${c.name}</option>`).join('')}
+                        </select>
+                    </div>
+                    <textarea rows="2" onchange="updateSceneDialogue('${sc.id}', this.value)" class="w-full rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-slate-100">${sc.dialogue}</textarea>
+                    <div class="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-800/40 rounded-lg px-2.5 py-1.5">
+                        補完: ${sc.backstage || '（未補完）'}
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="button" onclick="playSingleScene('${sc.id}')" class="px-2.5 py-1 rounded bg-indigo-600/80 hover:bg-indigo-600 text-white text-[11px]">このコマを再生</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateSceneSpeaker(id, speakerId) {
+            const sc = state.scenes.find(x => x.id === id);
+            if (sc) { sc.speakerId = speakerId; persistState(); syncMarkdown(); }
+        }
+
+        function updateSceneDialogue(id, dialogue) {
+            const sc = state.scenes.find(x => x.id === id);
+            if (sc) { sc.dialogue = dialogue; persistState(); syncMarkdown(); }
+        }
+
+        async function playSingleScene(id) {
+            const sc = state.scenes.find(x => x.id === id);
+            if (!sc) return;
+            selectStageScene(sc);
+            const charObj = state.characters.find(c => c.id === sc.speakerId) || state.characters[0];
+            await speakText(sc.dialogue, charObj);
+        }
+
+        function complementStory() {
+            state.scenes = state.scenes.map((sc, i) => ({
+                ...sc,
+                backstage: sc.backstage || `9回裏、ベンチ奥で次の代打陣が素振りを続け、画面外の目配せが勝敗を分ける（第${i + 1}幕補完）。`
+            }));
+            persistState();
+            renderScenes();
+            syncMarkdown();
+            showToast('栄冠ナインの舞台裏ストーリーを補完しました');
+        }
+
+        function syncMarkdown() {
+            const school = document.getElementById('school-name-input').value || 'パワプロ高校';
+            const tourney = document.getElementById('tourney-input').value || '夏の大会';
+            const lines = [
+                `# ${school}（${tourney}）栄冠ナイン 漫画ネーム用ソース`,
+                ''
+            ];
+            state.scenes.forEach((sc, i) => {
+                const charName = state.characters.find(c => c.id === sc.speakerId)?.name || '話者';
+                lines.push(`## コマ${i + 1}（Part ${sc.part}）`);
+                lines.push(`- 話者: ${charName}`);
+                lines.push(`- セリフ: ${sc.dialogue}`);
+                lines.push(`- 画面外補完: ${sc.backstage || ''}`);
+                lines.push('');
+            });
+            document.getElementById('notebooklm-output').value = lines.join('\n');
+        }
+
+        function copyNotebookLM() {
+            const ta = document.getElementById('notebooklm-output');
+            ta.select();
+            try { document.execCommand('copy'); } catch (_) {}
+            showToast('NotebookLM用Markdownをコピーしました');
+        }
+
+        function downloadMarkdown() {
+            const blob = new Blob([document.getElementById('notebooklm-output').value], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'eikan_notebooklm_story.md';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function toggleSettingsModal(show) {
+            document.getElementById('settings-modal').classList.toggle('hidden', !show);
+            document.getElementById('gemini-api-key').value = state.settings.geminiApiKey || '';
+            document.getElementById('local-tts-url').value = state.settings.localTtsUrl || '';
+        }
+
+        function saveSettings() {
+            state.settings.geminiApiKey = document.getElementById('gemini-api-key').value.trim();
+            state.settings.localTtsUrl = document.getElementById('local-tts-url').value.trim();
+            persistState();
+            toggleSettingsModal(false);
+            showToast('設定を保存しました');
+        }
+
+        function persistState() {
+            safeStorageSet(STORAGE_KEY, JSON.stringify({
+                characters: state.characters,
+                scenes: state.scenes,
+                settings: state.settings
+            }));
+        }
+
+        function loadSampleWorkflow() {
+            state.chunks = [
+                { index: 1, name: 'Eikan2026_Summer_part01.mp4', sizeMB: '29.00', blob: null },
+                { index: 2, name: 'Eikan2026_Summer_part02.mp4', sizeMB: '29.00', blob: null },
+                { index: 3, name: 'Eikan2026_Summer_part03.mp4', sizeMB: '14.20', blob: null }
+            ];
+            document.getElementById('video-info-box').classList.remove('hidden');
+            document.getElementById('video-file-name').textContent = 'Eikan2026_Summer.mp4';
+            document.getElementById('video-total-size').textContent = '72.20 MB';
+            document.getElementById('chunk-summary-text').textContent = '3 パートに分割';
+
+            state.characters = [
+                { id: 'c_dir', name: '監督（あなた）', preset: 'eikan_director', color: CHAR_COLORS[0] },
+                { id: 'c_mgr', name: 'マネージャー', preset: 'eikan_manager', color: CHAR_COLORS[1] },
+                { id: 'c_ace', name: 'エース・主将', preset: 'eikan_ace', color: CHAR_COLORS[2] },
+                { id: 'c_cat', name: '正捕手', preset: 'male_calm', color: CHAR_COLORS[3] },
+                { id: 'c_slug', name: '4番スラッガー', preset: 'male_energetic', color: CHAR_COLORS[4] },
+                { id: 'c_rook', name: '1年生ルーキー', preset: 'eikan_rookie', color: CHAR_COLORS[5] },
+                { id: 'c_nar', name: 'ベンチ裏ナレ', preset: 'narrator', color: CHAR_COLORS[6] }
+            ];
+
+            state.scenes = [
+                { id: 's1', panel: 1, part: 1, speakerId: 'c_nar', dialogue: '甲子園の歓声が響く裏で、合宿所のロッカーには緊張が満ちていた。', backstage: '試合前夜、誰も口を開かないままスパイクの紐を締め直す。' },
+                { id: 's2', panel: 2, part: 1, speakerId: 'c_dir', dialogue: '転生OBのアドバイスも大事だが、最後は自分たちの球を信じろ。', backstage: '画面には映らない監督のメモ帳には、3年分の練習日誌が挟まっている。' },
+                { id: 's3', panel: 3, part: 2, speakerId: 'c_ace', dialogue: '監督、指先の感覚はバッチリです。先頭から斬っていきます。', backstage: 'ブルペンで握りつぶしそうなほどボールを握りしめていた。' },
+                { id: 's4', panel: 4, part: 3, speakerId: 'c_mgr', dialogue: '給水ボトルと冷感タオル、いつでも出せます！', backstage: 'スコアボードを見上げながら、震える手でストップウォッチを握る。' }
+            ];
+
+            persistState();
+            renderChunks();
+            renderCharacters();
+            renderScenes();
+            selectStageScene(state.scenes[0]);
+            syncMarkdown();
+        }
+
+        document.getElementById('video-input').addEventListener('change', handleVideoUpload);
+        document.getElementById('school-name-input').addEventListener('input', syncMarkdown);
+        document.getElementById('tourney-input').addEventListener('input', syncMarkdown);
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const raw = safeStorageGet(STORAGE_KEY);
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.characters) && parsed.characters.length) state.characters = parsed.characters;
+                    if (Array.isArray(parsed.scenes) && parsed.scenes.length) state.scenes = parsed.scenes;
+                    if (parsed.settings) state.settings = parsed.settings;
+                } catch (_) {}
+            }
+            if (!state.characters.length || !state.scenes.length) {
+                loadSampleWorkflow();
+            } else {
+                renderChunks();
+                renderCharacters();
+                renderScenes();
+                selectStageScene(state.scenes[0]);
+                syncMarkdown();
+            }
+        });
+    </script>
+</body>
+</html>
